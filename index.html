@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ReMarkable Notes</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg: #fafafa;
+            --sidebar-bg: #f5f5f5;
+            --card-bg: #ffffff;
+            --text: #1a1a1a;
+            --text-secondary: #666;
+            --text-muted: #999;
+            --border: #e5e5e5;
+            --accent: #000;
+            --accent-light: #f0f0f0;
+            --search-bg: #fff;
+            --highlight: #fff3cd;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .app {
+            display: grid;
+            grid-template-columns: 280px 340px 1fr;
+            height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .logo svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .search-container {
+            padding: 12px 16px;
+        }
+
+        .search-box {
+            display: flex;
+            align-items: center;
+            background: var(--search-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            gap: 8px;
+        }
+
+        .search-box:focus-within {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(0,0,0,0.05);
+        }
+
+        .search-box svg {
+            width: 16px;
+            height: 16px;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .search-box input {
+            border: none;
+            background: transparent;
+            font-size: 14px;
+            width: 100%;
+            outline: none;
+            color: var(--text);
+        }
+
+        .search-box input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .folders {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .folder-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-secondary);
+            transition: all 0.15s ease;
+        }
+
+        .folder-item:hover {
+            background: var(--accent-light);
+        }
+
+        .folder-item.active {
+            background: var(--accent);
+            color: white;
+        }
+
+        .folder-item svg {
+            width: 18px;
+            height: 18px;
+            opacity: 0.7;
+        }
+
+        .folder-item.active svg {
+            opacity: 1;
+        }
+
+        .folder-count {
+            margin-left: auto;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+
+        .sync-section {
+            padding: 16px;
+            border-top: 1px solid var(--border);
+        }
+
+        .sync-btn {
+            width: 100%;
+            padding: 12px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.15s ease;
+        }
+
+        .sync-btn:hover {
+            opacity: 0.9;
+        }
+
+        .sync-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .sync-btn.syncing svg {
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .last-sync {
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 8px;
+        }
+
+        /* Notes List */
+        .notes-list {
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--card-bg);
+        }
+
+        .notes-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .notes-title {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+        }
+
+        .notes-count {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .notes-items {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .note-item {
+            display: flex;
+            gap: 12px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .note-item:hover {
+            background: var(--accent-light);
+        }
+
+        .note-item.active {
+            background: var(--accent-light);
+            border-left: 3px solid var(--accent);
+        }
+
+        .note-item-thumbnail {
+            width: 60px;
+            height: 80px;
+            border-radius: 4px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            overflow: hidden;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .note-item-thumbnail img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .note-item-thumbnail svg {
+            width: 24px;
+            height: 24px;
+            color: var(--text-muted);
+            opacity: 0.4;
+        }
+
+        .note-item-content {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .note-item-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: var(--text);
+            display: -webkit-box;
+            -webkit-line-clamp: 1;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .note-item-preview {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            line-height: 1.4;
+        }
+
+        .note-item-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 6px;
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        .note-item-tag {
+            background: var(--accent-light);
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        /* Note Content */
+        .note-content {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--card-bg);
+        }
+
+        .note-content-header {
+            padding: 20px 32px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .note-content-title {
+            font-size: 24px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            margin-bottom: 8px;
+        }
+
+        .note-content-meta {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .note-content-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 32px;
+        }
+
+        .note-preview-image {
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+
+        .note-preview-image:hover {
+            transform: scale(1.01);
+        }
+
+        .note-content-text {
+            font-size: 15px;
+            line-height: 1.7;
+            color: var(--text);
+            white-space: pre-wrap;
+        }
+
+        .note-content-text .highlight {
+            background: var(--highlight);
+            padding: 1px 4px;
+            border-radius: 3px;
+        }
+
+        /* Image Modal */
+        .image-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.2s ease;
+        }
+
+        .image-modal.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .image-modal img {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 8px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+
+        .image-modal-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            border-radius: 50%;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .image-modal-close:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+        /* Empty States */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+            text-align: center;
+            padding: 40px;
+        }
+
+        .empty-state svg {
+            width: 48px;
+            height: 48px;
+            margin-bottom: 16px;
+            opacity: 0.3;
+        }
+
+        .empty-state h3 {
+            font-size: 16px;
+            font-weight: 500;
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+        }
+
+        .empty-state p {
+            font-size: 14px;
+            max-width: 240px;
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .loading-overlay.hidden {
+            display: none;
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        .loading-text {
+            margin-top: 16px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        /* File input */
+        .file-input {
+            display: none;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--accent);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 14px;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 1001;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .app {
+                grid-template-columns: 240px 1fr;
+            }
+            .notes-list {
+                display: none;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .app {
+                grid-template-columns: 1fr;
+            }
+            .sidebar {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                    ReMarkable Notes
+                </div>
+            </div>
+
+            <div class="search-container">
+                <div class="search-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.35-4.35"></path>
+                    </svg>
+                    <input type="text" id="searchInput" placeholder="Search notes...">
+                </div>
+            </div>
+
+            <nav class="folders" id="foldersList">
+                <!-- Folders will be populated dynamically -->
+            </nav>
+
+            <div class="sync-section">
+                <input type="file" id="pdfInput" class="file-input" accept=".pdf" multiple>
+                <button class="sync-btn" id="syncBtn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                        <path d="M3 3v5h5"></path>
+                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                        <path d="M16 21h5v-5"></path>
+                    </svg>
+                    Sync PDFs
+                </button>
+                <div class="last-sync" id="lastSync">No sync yet</div>
+            </div>
+        </aside>
+
+        <!-- Notes List -->
+        <section class="notes-list">
+            <div class="notes-header">
+                <span class="notes-title" id="notesListTitle">All Notes</span>
+                <span class="notes-count" id="notesCount">0 notes</span>
+            </div>
+            <div class="notes-items" id="notesList">
+                <!-- Notes will be populated dynamically -->
+            </div>
+        </section>
+
+        <!-- Note Content -->
+        <main class="note-content" id="noteContent">
+            <div class="empty-state">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+                <h3>Select a note</h3>
+                <p>Choose a note from the list to view its contents, or sync your ReMarkable PDFs</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Image Modal -->
+    <div class="image-modal" id="imageModal">
+        <button class="image-modal-close" id="modalClose">&times;</button>
+        <img id="modalImage" src="" alt="Page preview">
+    </div>
+
+    <div class="loading-overlay hidden" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loadingText">Processing PDFs...</div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // Initialize PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // App State
+        let notes = [];
+        let activeFolder = 'all';
+        let activeNoteId = null;
+        let searchQuery = '';
+
+        // DOM Elements
+        const searchInput = document.getElementById('searchInput');
+        const foldersList = document.getElementById('foldersList');
+        const notesList = document.getElementById('notesList');
+        const noteContent = document.getElementById('noteContent');
+        const notesListTitle = document.getElementById('notesListTitle');
+        const notesCount = document.getElementById('notesCount');
+        const syncBtn = document.getElementById('syncBtn');
+        const pdfInput = document.getElementById('pdfInput');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const loadingText = document.getElementById('loadingText');
+        const lastSync = document.getElementById('lastSync');
+        const toast = document.getElementById('toast');
+        const imageModal = document.getElementById('imageModal');
+        const modalImage = document.getElementById('modalImage');
+        const modalClose = document.getElementById('modalClose');
+
+        // Load saved notes from localStorage
+        function loadSavedNotes() {
+            const saved = localStorage.getItem('remarkableNotes');
+            if (saved) {
+                notes = JSON.parse(saved);
+                const lastSyncTime = localStorage.getItem('lastSyncTime');
+                if (lastSyncTime) {
+                    lastSync.textContent = `Last sync: ${new Date(lastSyncTime).toLocaleString()}`;
+                }
+            }
+            renderAll();
+        }
+
+        // Save notes to localStorage
+        function saveNotes() {
+            localStorage.setItem('remarkableNotes', JSON.stringify(notes));
+            localStorage.setItem('lastSyncTime', new Date().toISOString());
+        }
+
+        // Render PDF page to canvas and return as data URL
+        async function renderPageToImage(page, scale = 1.5) {
+            const viewport = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+
+            await page.render({
+                canvasContext: context,
+                viewport: viewport
+            }).promise;
+
+            return canvas.toDataURL('image/png');
+        }
+
+        // Parse PDF and extract text with page info and thumbnails
+        async function parsePDF(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const pages = [];
+
+            for (let i = 1; i <= pdf.numPages; i++) {
+                loadingText.textContent = `Processing ${file.name} - Page ${i}/${pdf.numPages}...`;
+
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                const text = textContent.items.map(item => item.str).join(' ').trim();
+
+                // Generate thumbnail (smaller scale for list) and full preview (larger scale)
+                const thumbnail = await renderPageToImage(page, 0.5);
+                const preview = await renderPageToImage(page, 1.5);
+
+                pages.push({
+                    pageNum: i,
+                    text: text,
+                    thumbnail: thumbnail,
+                    preview: preview
+                });
+            }
+
+            return pages;
+        }
+
+        // Extract structured notes from pages
+        function extractNotes(pages, sourceFile) {
+            const extractedNotes = [];
+
+            // Keywords that indicate a project/note start
+            const projectIndicators = ['Project', 'Start date', 'Action steps', 'Deadline', 'Milestones'];
+            const datePattern = /^(MON|TUE|WED|THU|FRI|SAT|SUN|MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY)[.\s]*\d+/i;
+
+            pages.forEach((page) => {
+                const text = page.text;
+                const lines = text.split(/\s{2,}/).filter(l => l.trim());
+
+                // Check if this looks like a project page
+                const isProjectPage = projectIndicators.some(ind => text.includes(ind));
+                const hasDate = datePattern.test(text);
+
+                // Try to extract a title
+                let title = '';
+                let category = 'General';
+                let content = text;
+
+                if (isProjectPage) {
+                    // Extract project name
+                    const projectMatch = text.match(/Project\s+([^\n]+)/i);
+                    if (projectMatch) {
+                        title = projectMatch[1].trim().replace(/Start date.*$/i, '').trim();
+                    }
+                    category = 'Projects';
+                } else if (hasDate) {
+                    const dateMatch = text.match(datePattern);
+                    title = dateMatch ? dateMatch[0] : `Page ${page.pageNum}`;
+                    category = 'Daily Notes';
+                } else if (text.includes('REVIEW') || text.includes('Annual')) {
+                    title = 'Annual Review';
+                    category = 'Reviews';
+                } else if (text.includes('AI Expert') || text.includes('Hellas Insights')) {
+                    title = 'AI Expert Analysis - Hellas Insights';
+                    category = 'Analysis';
+                } else if (/[\u0370-\u03FF]/.test(text)) {
+                    // Greek text detection
+                    title = 'Greek Notes - Page ' + page.pageNum;
+                    category = 'Notes';
+                } else {
+                    // Try to get first meaningful line as title
+                    const firstLine = lines[0] || '';
+                    title = firstLine.length > 50 ? firstLine.substring(0, 50) + '...' : firstLine;
+                    if (!title) title = `Note - Page ${page.pageNum}`;
+                }
+
+                // Clean up title
+                title = title.replace(/\s+/g, ' ').trim();
+                if (title.length < 3) title = `Note - Page ${page.pageNum}`;
+
+                extractedNotes.push({
+                    id: `${sourceFile}-${page.pageNum}-${Date.now()}`,
+                    title: title,
+                    content: content,
+                    category: category,
+                    pageNum: page.pageNum,
+                    sourceFile: sourceFile,
+                    createdAt: new Date().toISOString(),
+                    textPreview: content.substring(0, 150).replace(/\s+/g, ' '),
+                    thumbnail: page.thumbnail,
+                    preview: page.preview
+                });
+            });
+
+            return extractedNotes;
+        }
+
+        // Sync PDFs
+        async function syncPDFs(files) {
+            loadingOverlay.classList.remove('hidden');
+            syncBtn.classList.add('syncing');
+            syncBtn.disabled = true;
+
+            try {
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    loadingText.textContent = `Processing ${file.name} (${i + 1}/${files.length})...`;
+
+                    const pages = await parsePDF(file);
+                    const newNotes = extractNotes(pages, file.name);
+
+                    // Remove old notes from same file and add new ones
+                    notes = notes.filter(n => n.sourceFile !== file.name);
+                    notes = [...notes, ...newNotes];
+                }
+
+                saveNotes();
+                lastSync.textContent = `Last sync: ${new Date().toLocaleString()}`;
+                showToast(`Synced ${files.length} PDF(s) successfully!`);
+                renderAll();
+            } catch (error) {
+                console.error('Error syncing PDFs:', error);
+                showToast('Error processing PDFs. Please try again.');
+            } finally {
+                loadingOverlay.classList.add('hidden');
+                syncBtn.classList.remove('syncing');
+                syncBtn.disabled = false;
+            }
+        }
+
+        // Get unique categories
+        function getCategories() {
+            const categories = new Set(notes.map(n => n.category));
+            return ['all', ...Array.from(categories).sort()];
+        }
+
+        // Filter notes based on folder and search
+        function getFilteredNotes() {
+            return notes.filter(note => {
+                const matchesFolder = activeFolder === 'all' || note.category === activeFolder;
+                const matchesSearch = !searchQuery ||
+                    note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    note.content.toLowerCase().includes(searchQuery.toLowerCase());
+                return matchesFolder && matchesSearch;
+            });
+        }
+
+        // Render folders
+        function renderFolders() {
+            const categories = getCategories();
+            const counts = {};
+
+            notes.forEach(note => {
+                counts[note.category] = (counts[note.category] || 0) + 1;
+            });
+
+            foldersList.innerHTML = categories.map(cat => {
+                const isActive = activeFolder === cat;
+                const count = cat === 'all' ? notes.length : (counts[cat] || 0);
+                const icon = cat === 'all'
+                    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>'
+                    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+
+                return `
+                    <div class="folder-item ${isActive ? 'active' : ''}" data-folder="${cat}">
+                        ${icon}
+                        <span>${cat === 'all' ? 'All Notes' : cat}</span>
+                        <span class="folder-count">${count}</span>
+                    </div>
+                `;
+            }).join('');
+
+            // Add click handlers
+            foldersList.querySelectorAll('.folder-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    activeFolder = item.dataset.folder;
+                    activeNoteId = null;
+                    renderAll();
+                });
+            });
+        }
+
+        // Render notes list with thumbnails
+        function renderNotesList() {
+            const filtered = getFilteredNotes();
+            notesListTitle.textContent = activeFolder === 'all' ? 'All Notes' : activeFolder;
+            notesCount.textContent = `${filtered.length} note${filtered.length !== 1 ? 's' : ''}`;
+
+            if (filtered.length === 0) {
+                notesList.innerHTML = `
+                    <div class="empty-state">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <path d="m21 21-4.35-4.35"></path>
+                        </svg>
+                        <h3>No notes found</h3>
+                        <p>${searchQuery ? 'Try a different search term' : 'Sync your ReMarkable PDFs to get started'}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            notesList.innerHTML = filtered.map(note => `
+                <div class="note-item ${activeNoteId === note.id ? 'active' : ''}" data-id="${note.id}">
+                    <div class="note-item-thumbnail">
+                        ${note.thumbnail
+                            ? `<img src="${note.thumbnail}" alt="Page preview">`
+                            : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                               </svg>`
+                        }
+                    </div>
+                    <div class="note-item-content">
+                        <div class="note-item-title">${escapeHtml(note.title)}</div>
+                        <div class="note-item-preview">${escapeHtml(note.textPreview || note.preview || '')}</div>
+                        <div class="note-item-meta">
+                            <span class="note-item-tag">${note.category}</span>
+                            <span>Page ${note.pageNum}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            // Add click handlers
+            notesList.querySelectorAll('.note-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    activeNoteId = item.dataset.id;
+                    renderAll();
+                });
+            });
+        }
+
+        // Render note content with preview image
+        function renderNoteContent() {
+            const note = notes.find(n => n.id === activeNoteId);
+
+            if (!note) {
+                noteContent.innerHTML = `
+                    <div class="empty-state">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
+                        <h3>Select a note</h3>
+                        <p>Choose a note from the list to view its contents</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Highlight search terms in content
+            let displayContent = escapeHtml(note.content);
+            if (searchQuery) {
+                const regex = new RegExp(`(${escapeRegex(searchQuery)})`, 'gi');
+                displayContent = displayContent.replace(regex, '<span class="highlight">$1</span>');
+            }
+
+            noteContent.innerHTML = `
+                <div class="note-content-header">
+                    <h1 class="note-content-title">${escapeHtml(note.title)}</h1>
+                    <div class="note-content-meta">
+                        <span>${note.category}</span>
+                        <span>•</span>
+                        <span>Page ${note.pageNum}</span>
+                        <span>•</span>
+                        <span>${note.sourceFile}</span>
+                    </div>
+                </div>
+                <div class="note-content-body">
+                    ${note.preview
+                        ? `<img class="note-preview-image" src="${note.preview}" alt="Page preview" onclick="openImageModal(this.src)">`
+                        : ''
+                    }
+                    <div class="note-content-text">${displayContent}</div>
+                </div>
+            `;
+        }
+
+        // Open image in modal
+        function openImageModal(src) {
+            modalImage.src = src;
+            imageModal.classList.add('visible');
+        }
+
+        // Close image modal
+        function closeImageModal() {
+            imageModal.classList.remove('visible');
+        }
+
+        // Render all components
+        function renderAll() {
+            renderFolders();
+            renderNotesList();
+            renderNoteContent();
+        }
+
+        // Utility functions
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function escapeRegex(string) {
+            return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // Event Listeners
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            renderNotesList();
+            renderNoteContent();
+        });
+
+        syncBtn.addEventListener('click', () => {
+            pdfInput.click();
+        });
+
+        pdfInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                syncPDFs(e.target.files);
+            }
+        });
+
+        modalClose.addEventListener('click', closeImageModal);
+        imageModal.addEventListener('click', (e) => {
+            if (e.target === imageModal) closeImageModal();
+        });
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            // Cmd/Ctrl + K for search
+            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+                e.preventDefault();
+                searchInput.focus();
+            }
+            // Escape to clear search or close modal
+            if (e.key === 'Escape') {
+                if (imageModal.classList.contains('visible')) {
+                    closeImageModal();
+                } else {
+                    searchInput.value = '';
+                    searchQuery = '';
+                    searchInput.blur();
+                    renderAll();
+                }
+            }
+        });
+
+        // Make openImageModal available globally
+        window.openImageModal = openImageModal;
+
+        // Initialize
+        loadSavedNotes();
+    </script>
+</body>
+</html>
